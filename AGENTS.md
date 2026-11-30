@@ -15,7 +15,7 @@ except the probe anchors the user configures.
 
 **Working MVP.** The package, daemon, samplers, probes, SQLite store, rollups,
 CLI, dashboard, report, icon pipeline and tests are implemented and run on
-macOS 15.7.9. `pytest` passes 63 tests and `ruff check .` is clean.
+macOS 15.7.9. `pytest` passes 72 tests and `ruff check .` is clean.
 
 Working and exercised on this Mac:
 
@@ -25,9 +25,12 @@ Working and exercised on this Mac:
   `networkQuality` JSON parsing.
 - The daemon loop, the loopback dashboard, the HTML report and `install.sh`.
 - SQLite WAL storage, rollups, retention and the icon pipeline.
-- The dashboard range and chart-group selectors, and `cuisle history`, read raw,
-  5-minute and hourly rollups for windows from 1 hour to 1 year; both were
-  exercised against live rollups.
+- The dashboard's stacked history panels and single range control, and
+  `cuisle history`, read raw, 5-minute and hourly rollups for windows from 1
+  hour to 1 year; both were exercised against live rollups.
+- `cuisle internet` lists live per-process internet traffic — off-link peers,
+  active peerless UDP and unattributed sockets — from two netstat snapshots and
+  refreshes until interrupted; exercised against this Mac's connections.
 
 Known gaps, stated so they are not mistaken for working features:
 
@@ -39,8 +42,8 @@ Known gaps, stated so they are not mistaken for working features:
 - `cuisle service install` has been exercised up to plist generation; the
   launchd bootstrap path has not been installed on this Mac.
 - The dashboard is a functional read-only single-page view, not a polished
-  charting application. It shows average plus min/max; p50/p95 and zoom/pan are
-  not implemented.
+  charting application. It shows average plus min/max; p50/p95, zoom/pan and a
+  shared cross-chart cursor are not implemented.
 - Rollups are written by the hourly maintenance pass, so a freshly started
   daemon falls back to raw data for long windows until its first pass.
 - There is no PyPI release; installation is editable from the repository.
@@ -55,7 +58,7 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[corewlan]"     # optional Wi-Fi details
 ./install.sh ~/bin                         # idempotent symlink
 
-.venv/bin/python -m pytest                 # 63 tests, no live network
+.venv/bin/python -m pytest                 # 72 tests, no live network
 .venv/bin/python -m ruff check .
 ./tools/make-icons.sh                      # rebuild PNGs/favicon (ImageMagick)
 
@@ -67,6 +70,8 @@ python3 -m venv .venv
 .venv/bin/cuisle report --since 24h        # writes ./reports/*.html
 .venv/bin/cuisle history --metric cpu_pct --since 30d --resolution auto
 .venv/bin/cuisle status
+.venv/bin/cuisle internet                  # top-like live refresh until Ctrl-C
+.venv/bin/cuisle internet --once --json    # one machine-readable snapshot
 .venv/bin/cuisle health --now              # run probes without the daemon
 .venv/bin/cuisle speed --now               # runs networkQuality: ~90 MB
 .venv/bin/cuisle speed --now --no-networkquality  # regional HTTP/backend only
@@ -92,6 +97,16 @@ Rules for commands:
   `service`) print plain status and do not need JSON.
 - The dashboard and `history` must not mix probe methods in one series. Latency
   and loss default to ICMP; pass `--method` to choose another.
+- `internet` is live and read-only: two `netstat` snapshots per refresh, no
+  database writes, and every socket with a concrete off-link remote end. A UDP
+  socket with no peer is included only once it has transferred bytes and its
+  local end is not loopback or link-local; it cannot be proven off-link.
+  Sockets with no owning PID (or PID 0) share an "unattributed" row. It
+  refreshes in place until Ctrl-C; `--once` (or `--json`) takes one sample.
+  Totals are per open socket and reset when a connection closes; rates are the
+  delta over `--interval`. Column widths are frozen on the first refresh so
+  the table does not jump; numeric cells compact to that width (`1.3k`)
+  instead of being clipped.
 
 ## Layout
 
@@ -99,11 +114,12 @@ The implementation is in place; this is the current layout.
 
 | Path | What it is |
 | --- | --- |
-| `src/cuisle/cli.py` | Command definitions: `status`, `watch`, `processes`, `connections`, `health`, `speed`, `history`, `report`, `dashboard`, `daemon`, `service`, `doctor`, `config`, `paths`. |
+| `src/cuisle/cli.py` | Command definitions: `status`, `watch`, `processes`, `connections`, `internet`, `health`, `speed`, `history`, `report`, `dashboard`, `daemon`, `service`, `doctor`, `config`, `paths`. |
 | `src/cuisle/config.py` | TOML loading, defaults, validation, path resolution and environment overrides. |
 | `src/cuisle/daemon.py` | Scheduler, signal handling, sleep/wake gap detection, sampler isolation. |
 | `src/cuisle/samplers/processes.py` | Host and per-process CPU, memory, thread and network sampling. |
 | `src/cuisle/samplers/connections.py` | TCP/UDP sockets from `netstat`, PID-to-name mapping, per-socket deltas. |
+| `src/cuisle/samplers/internet.py` | Live per-process off-link traffic: two `netstat` snapshots, local-subnet filtering, rate and total aggregation. |
 | `src/cuisle/samplers/interfaces.py` | Active route, addresses, Wi-Fi/Ethernet classification, link counters. |
 | `src/cuisle/samplers/health.py` | DNS/TCP/TLS/HTTP/ICMP probes per anchor and scope. |
 | `src/cuisle/samplers/throughput.py` | Throughput scheduling and result normalisation. |
@@ -113,14 +129,14 @@ The implementation is in place; this is the current layout.
 | `src/cuisle/db.py` | SQLite schema, writes, queries, the dashboard snapshot and rollup-aware `series_window`. |
 | `src/cuisle/rollup.py` | Raw to 5-minute/hourly aggregates and scheduled pruning. |
 | `src/cuisle/server.py` | Loopback HTTP server, JSON API (including rollup-aware `/api/series`), and `/icon.svg` / `/favicon.ico` / `/apple-touch-icon.png` routes. |
-| `src/cuisle/dashboard.html` | Single-file dashboard (inline CSS/JS/SVG) with range and chart-group selectors, multi-series charts, a legend and the event list; links the icon as favicon and header logo. |
+| `src/cuisle/dashboard.html` | Single-file dashboard (inline CSS/JS/SVG) with one range control, every chart stacked as a panel, gap-aware lines, discrete capacity dots, hover tooltips, legends and the event list; links the icon as favicon and header logo. |
 | `src/cuisle/service.py` | launchd plist generation, install/uninstall/start/stop/status. |
 | `src/cuisle/util.py` | Duration parsing and human-readable byte/rate/time formatting. |
 | `src/cuisle/icons/icon.svg` | Single source of the Cuisle mark: a heartbeat pulse on a network ring. |
 | `src/cuisle/icons/*.png`, `favicon.ico` | Rasterised README/favicon/app sizes; generated by `tools/make-icons.sh` and committed. |
 | `src/cuisle/report.py` | Self-contained HTML report generated from the database. |
 | `src/cuisle/model.py` | Dataclasses shared by samplers, storage and renderers. |
-| `tests/` | pytest suite (63 tests). |
+| `tests/` | pytest suite (72 tests). |
 | `tests/fixtures/` | Sanitised command output and schema-only JSON fixtures, with regeneration commands. |
 | `.gitignore` | Python/runtime ignore rules; icons and fixtures stay tracked. |
 | `install.sh` | Symlinks the `cuisle` command into the target directory; warns when it is not on `PATH`. |
@@ -467,13 +483,32 @@ The implementation is in place; this is the current layout.
     bucket count and keeps each bucket's average, minimum, maximum and count.
     A `LIMIT` on raw data for a long window silently shows only the newest
     slice; never do that.
-29. **The dashboard range is global; the chart group is explicit.** One range
-    (`1h` … `1y`) drives both History and Events. A chart group names a set of
-    series that belong together: a health scope (one coloured line per method),
-    a capacity anchor/backend (download and upload in different colours), or
-    host CPU/memory. Series never mix methods or backends. Durations accept
-    `s/m/h/d/w/y`; `1y` is 365 days. Range and chart are remembered in
-    `localStorage` and can be deep-linked as `?range=1y&chart=health:europe`.
+29. **The dashboard has one time control; every chart is stacked below it.**
+    A single range (`1h` … `1y`) drives all history panels and Events; there is
+    no chart selector. Panels are generated from the enabled anchors: one per
+    health scope (one coloured series per method), one capacity panel for all
+    sources (colour per source; a filled dot is a download, a hollow dot an
+    upload) and one for host CPU/memory. Series never mix methods or backends. Durations accept
+    `s/m/h/d/w/y`; `1y` is 365 days. The range is remembered in `localStorage`
+    and can be deep-linked as `?range=1y`; `?chart=health:europe` scrolls to
+    and briefly highlights that panel.
+30. **Chart form follows the sampling.** Continuous metrics (latency, CPU,
+    memory) are lines, broken wherever the gap between consecutive samples
+    exceeds 2.5× the series' median cadence: a stopped daemon, a sleep gap or a
+    missing rollup bucket is not drawn as a dip. Capacity tests are sparse,
+    discrete measurements, so they are dots and are never joined into a line.
+    A single-series line also carries its min/max band. Keep one y-axis per
+    panel; never add a second scale for a different unit.
+31. **Do not connect samples across a gap or between measurement methods.**
+    The same rule as `--method` for `history`: a line means "sampled at a
+    steady cadence", a dot means "measured once". If a new metric is event-like
+    (a test, a reset, a state change), plot it as discrete marks, not a trend.
+32. **A UDP socket with no peer cannot be proven off-link.** `netstat` shows a
+    connected UDP socket's foreign address (for example `8.8.8.8.53`), but an
+    unconnected or merely bound socket shows `*.*`/`*`. `cuisle internet`
+    includes such a socket only once it has transferred bytes and its local end
+    is not loopback or link-local; it may still be local multicast (mDNS) or a
+    local service, so the command does not claim a peer it cannot see.
 
 ## Project rules
 
@@ -734,6 +769,23 @@ Commits produced in this session use the trailer:
 ```
 Assisted-by: Claude Code (DeepSeek Flash, effort: high)
 ```
+
+On 2026-11-18 Claude Code (DeepSeek Flash) restructured the dashboard history
+into stacked panels under one range control, added gap-aware line rendering and
+discrete capacity dots, and updated the README and this file to match. The
+session did not expose an effort setting, so no effort level is claimed.
+
+On 2026-11-30 Claude Code (DeepSeek Flash) combined the per-anchor capacity
+panels into one graph, with a colour per source and filled/hollow dots for
+download/upload, and updated the README and this file to match. The session did
+not expose an effort setting, so no effort level is claimed.
+
+On 2026-11-30 Claude Code (DeepSeek Flash) added `cuisle internet`, a live
+per-process view of internet traffic that refreshes in place until interrupted,
+with a `--once` snapshot mode, peerless-UDP and unattributed-socket handling,
+and frozen column widths, plus tests, and updated the README and this file to
+match. The session did not expose an effort setting, so no effort level is
+claimed.
 
 Any later change written with an assistant must add its own record under the
 rules above.

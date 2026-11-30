@@ -27,11 +27,13 @@ from cuisle.config import (
     paths as config_paths,
 )
 from cuisle.render import (
+    internet_widths,
     json_dump,
     render_connections,
     render_doctor,
     render_health,
     render_history,
+    render_internet,
     render_processes,
     render_status,
     render_throughput,
@@ -291,6 +293,97 @@ def connections(
         _print_json({"connections": rows})
     else:
         click.echo(render_connections(rows))
+
+
+def _internet_sample(
+    interval: int, sort: str, limit: int, active: bool
+) -> tuple[list[dict[str, Any]], float]:
+    from cuisle.samplers.internet import sample_internet
+
+    processes, window_s = sample_internet(Runner(), interval)
+    if active:
+        processes = [row for row in processes if row.total_bps > 0]
+    field = {"total": "total_bps", "rx": "rx_bps", "tx": "tx_bps"}[sort]
+    processes.sort(key=lambda row: getattr(row, field), reverse=True)
+    return [row.as_dict() for row in processes[:limit]], window_s
+
+
+@main.command()
+@click.option(
+    "--interval",
+    type=click.IntRange(1, 30),
+    default=2,
+    show_default=True,
+    help="Seconds per refresh: the gap between the two netstat samples.",
+)
+@click.option(
+    "--sort",
+    type=click.Choice(["total", "rx", "tx"]),
+    default="total",
+    show_default=True,
+)
+@click.option("--limit", type=click.IntRange(1, 500), default=25, show_default=True)
+@click.option("--active", is_flag=True, help="Only processes with traffic during the interval.")
+@click.option("--once", is_flag=True, help="Take one sample and exit.")
+@click.option(
+    "--json", "as_json", is_flag=True, help="One machine-readable sample, then exit."
+)
+@click.pass_obj
+def internet(
+    config: Config,
+    interval: int,
+    sort: str,
+    limit: int,
+    active: bool,
+    once: bool,
+    as_json: bool,
+) -> None:
+    """Show processes using the internet now, refreshing until interrupted.
+
+    A socket counts when its remote end is outside every directly connected
+    subnet; LAN, loopback, link-local and multicast peers are excluded. A UDP
+    socket with no peer counts once it has transferred bytes, so it may still
+    be local multicast. Sockets with no owner or PID 0 share an "unattributed"
+    row, and every connection state is counted. Each refresh measures rates
+    over --interval; byte totals cover the sockets open at sample time, so they
+    reset when a connection closes. --once takes a single sample, and --json
+    implies it.
+    """
+    if as_json or once:
+        try:
+            rows, window_s = _internet_sample(interval, sort, limit, active)
+        except RuntimeError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if as_json:
+            _print_json(
+                {
+                    "sampled_at_ms": _now_ms(),
+                    "interval_s": round(window_s, 3),
+                    "sort": sort,
+                    "processes": rows,
+                }
+            )
+        else:
+            click.echo(render_internet(rows))
+        return
+
+    widths: list[int] | None = None
+    try:
+        while True:
+            rows, window_s = _internet_sample(interval, sort, limit, active)
+            if widths is None and rows:
+                widths = internet_widths(rows)
+            if sys.stdout.isatty():
+                click.clear()
+            click.echo(
+                f"Internet · updated {time.strftime('%H:%M:%S')} · "
+                f"{window_s:.1f}s sample · sort {sort} · Ctrl-C to stop"
+            )
+            click.echo(render_internet(rows, widths))
+    except KeyboardInterrupt:
+        pass
+    except RuntimeError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 @main.command()

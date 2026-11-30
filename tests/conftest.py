@@ -78,8 +78,8 @@ class FakeProcess:
         return 1_700_000_000.0
 
 
-def addr(family, address):
-    return SimpleNamespace(family=family, address=address)
+def addr(family, address, netmask=None):
+    return SimpleNamespace(family=family, address=address, netmask=netmask)
 
 
 class FakePsutil:

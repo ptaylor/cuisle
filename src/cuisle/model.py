@@ -72,6 +72,31 @@ class ConnectionSample:
 
 
 @dataclass(slots=True)
+class InternetProcess:
+    """A process's live traffic over sockets whose remote end is off-link."""
+
+    pid: int | None
+    name: str | None
+    username: str | None
+    started_ms: int | None
+    status: str | None
+    connection_count: int
+    recv_bytes: int
+    sent_bytes: int
+    rx_bps: float
+    tx_bps: float
+
+    @property
+    def total_bps(self) -> float:
+        return self.rx_bps + self.tx_bps
+
+    def as_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["total_bps"] = self.total_bps
+        return data
+
+
+@dataclass(slots=True)
 class InterfaceSample:
     ts: int
     ifname: str

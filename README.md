@@ -25,7 +25,7 @@ Working and exercised on macOS 15.7.9:
   `networkQuality` JSON parsing.
 - The daemon loop, loopback dashboard, HTML report, rollups, retention and
   `install.sh`.
-- 63 tests and a clean `ruff check .`.
+- 72 tests and a clean `ruff check .`.
 
 Not yet exercised on this machine:
 
@@ -165,6 +165,23 @@ Cuisle deltas those counters per socket, maps the PID to a process name, and
 aggregates per process. Per-process byte counts are therefore measured, not
 inferred from interface totals.
 
+`cuisle internet` uses the same source for a live, top-like view rather than
+history. It refreshes in place until Ctrl-C (or takes one snapshot with
+`--once`): two netstat samples `--interval` seconds apart, aggregated per
+process into byte totals, rates, connection count, user and start time, sorted
+by current rate. A socket is included when its remote end is outside every
+directly connected subnet; LAN, loopback, link-local and multicast peers are
+excluded. A UDP socket with no peer (`*.*`) has no address to classify, so it
+is included once it has transferred bytes and its local end is not loopback or
+link-local — that can still be local multicast, such as mDNS. Sockets with no
+owning PID (or PID 0) appear in one "unattributed" row, and every connection
+state is counted, including idle and `CLOSE_WAIT`. The totals are for the
+sockets open at sample time, so they reset when a connection closes; `--active`
+hides processes with no traffic during the interval. Column widths are frozen
+on the first refresh so the table does not jump as values change; numeric
+cells compact (`1.3k`, `2.8kbps`) to stay inside the frozen width instead of
+truncating. The command is read-only and does not need the daemon.
+
 ### Interfaces and Wi-Fi
 
 `route -n get default` gives the interface carrying the default route;
@@ -293,6 +310,7 @@ Units are in the JSON key names (`latency_ms`, `down_bps`, `rssi_dbm`).
 | `cuisle daemon run` | Run the sampler loop in the foreground; `--once` takes one light sample. |
 | `cuisle processes` | Top processes by CPU, memory, received bytes or sent bytes. |
 | `cuisle connections` | Sockets, filtered by state, process or address. |
+| `cuisle internet` | Live per-process internet traffic: totals, rates, connection count, owner and start time, busiest first. Refreshes in place until Ctrl-C; `--once` (or `--json`) takes one sample, and `--active` hides idle connections. |
 | `cuisle health` | Latest latency, loss and jitter per anchor; `--now` runs the probes. |
 | `cuisle speed` | Run a throughput test now with `--now` (`--backend` is `http`, `speedtest` or `iperf3`; `--no-networkquality` skips the ~90 MB Apple test), or show the last result. |
 | `cuisle history` | Query a series over time (`--metric`, `--scope`, `--anchor`, `--method`, `--since`, `--resolution auto|raw|5m|1h`, `--points`). |
@@ -342,20 +360,25 @@ TOP PROCESSES (CPU, now)
 The daemon serves a single-file dashboard at `http://127.0.0.1:8787`. It is
 read-only and shows:
 
-- **History and events** — the first cards on the page. A range selector in the
-  header covers 1 hour, 24 hours, 7 days, 30 days, 90 days and 1 year. The
-  History card has a grouped **Chart** selector:
+- **History and events** — the first cards on the page. One range selector in
+  the header covers 1 hour, 24 hours, 7 days, 30 days, 90 days and 1 year, and
+  drives every history panel and the Events card. All charts are stacked:
   - **Health · LAN / Country / Europe / International** — one coloured line per
     probe method (DNS, TCP, TLS, HTTP, ICMP) on the same graph, with a legend.
-  - **Capacity · networkQuality or an anchor** — download and upload as
-    separate colours; an anchor shows whichever directions it measures.
+  - **Capacity** — every source (`networkQuality` and each anchor) on one
+    graph and one shared bits-per-second axis. Colour identifies the source;
+    a filled dot is a download and a hollow dot an upload. An anchor shows
+    whichever directions it measures.
   - **Host · CPU + memory** — two lines.
-  The chart has axes and a colour legend showing each series' last value and
-  average (min/max are in the legend tooltip). Its source is chosen
-  automatically from raw (up to 7 days), 5-minute rollups (up to 90 days) and
-  hourly rollups (up to a year). The Events card uses the same range and shows
-  the most recent 200 events. Range and chart are remembered on the device and
-  can be deep-linked with `?range=1y` and `?chart=health:europe`.
+  Every chart has axes, a legend with each series' last value, average and
+  min/max range, and a hover tooltip. Lines break where there are no samples,
+  so a stopped daemon or a sleeping Mac is not drawn as a dip. Capacity tests
+  are discrete measurements, so they are dots rather than a joined line. Each
+  panel's source is chosen automatically from raw (up to 7 days), 5-minute
+  rollups (up to 90 days) and hourly rollups (up to a year). The Events card
+  uses the same range and shows the most recent 200 events. The range is
+  remembered on the device and can be deep-linked with `?range=1y`;
+  `?chart=health:europe` scrolls to and highlights that panel.
 - **Active link** — interface, address, gateway, Wi-Fi signal, counters and
   errors.
 - **Host** — CPU, memory, load and process count.
@@ -557,7 +580,7 @@ reference an environment variable rather than writing the token into the file.
 Run the tests and lint:
 
 ```sh
-.venv/bin/python -m pytest        # 63 tests, offline
+.venv/bin/python -m pytest        # 72 tests, offline
 .venv/bin/python -m ruff check .
 .venv/bin/cuisle doctor
 ```
@@ -619,3 +642,19 @@ Claude Code (DeepSeek Flash, effort: high) on 2026-11-15. The session reported
 `CLAUDE_EFFORT=high`. The Cuisle icon (`src/cuisle/icons/icon.svg`),
 `tools/make-icons.sh` and its rasterised derivatives were generated by the same
 assistant in the same session.
+
+On 2026-11-18 Claude Code (DeepSeek Flash) restructured the dashboard into
+stacked history panels under one range control, with gap-aware lines and
+discrete capacity dots. The session did not expose an effort setting, so no
+effort level is claimed.
+
+On 2026-11-30 Claude Code (DeepSeek Flash) combined the capacity panels into
+one graph: colour identifies the source and a filled/hollow dot distinguishes
+download from upload. The session did not expose an effort setting, so no
+effort level is claimed.
+
+On 2026-11-30 Claude Code (DeepSeek Flash) added `cuisle internet`, a live
+per-process view of internet traffic that refreshes in place until interrupted,
+with a `--once` snapshot mode, peerless-UDP and unattributed-socket handling,
+and frozen column widths. The session did not expose an effort setting, so no
+effort level is claimed.

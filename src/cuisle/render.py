@@ -15,14 +15,13 @@ def _cell(value: Any) -> str:
     return "-" if value is None or value == "" else str(value)
 
 
-def table(
+def fit_widths(
     headers: Sequence[str],
     rows: Sequence[Sequence[Any]],
     numeric: Sequence[int] = (),
     width: int | None = None,
-) -> str:
-    if not rows:
-        return "(no data)"
+) -> list[int]:
+    """Compute column widths for a table, shrinking text columns to fit."""
     terminal = width or shutil.get_terminal_size((120, 24)).columns
     rendered = [[_cell(cell) for cell in row] for row in rows]
     widths = [len(h) for h in headers]
@@ -38,6 +37,21 @@ def table(
             break
         widest = max(candidates, key=lambda i: widths[i])
         widths[widest] -= 1
+    return widths
+
+
+def table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    numeric: Sequence[int] = (),
+    width: int | None = None,
+    widths: Sequence[int] | None = None,
+) -> str:
+    if not rows:
+        return "(no data)"
+    if widths is None:
+        widths = fit_widths(headers, rows, numeric, width)
+    rendered = [[_cell(cell) for cell in row] for row in rows]
 
     def line(values: Sequence[str]) -> str:
         parts = []
@@ -53,6 +67,12 @@ def table(
 
 def _clock(ts: int | None) -> str:
     return iso_local(ts)[11:19] if ts else "-"
+
+
+def _started(ts_ms: int | None) -> str | None:
+    if not ts_ms:
+        return None
+    return iso_local(int(ts_ms))[:19].replace("T", " ")
 
 
 def render_status(snapshot: dict[str, Any]) -> str:
@@ -231,6 +251,117 @@ def render_processes(rows: list[dict[str, Any]], sort: str = "cpu") -> str:
             for r in rows
         ],
         numeric=(0, 2, 3, 4, 5, 6),
+    )
+
+
+_INTERNET_HEADERS = [
+    "PROCESS",
+    "PID",
+    "USER",
+    "STARTED",
+    "CONNS",
+    "RECV",
+    "SENT",
+    "RX/S",
+    "TX/S",
+    "TOTAL/S",
+]
+_INTERNET_NUMERIC = (1, 4, 5, 6, 7, 8, 9)
+
+
+def _fit_numeric(text: str, width: int, value: float, kind: str) -> str:
+    """Keep a number inside a frozen column: squeeze the unit, then compact it."""
+    if len(text) <= width:
+        return text
+    squeezed = text.replace(" ", "")
+    if len(squeezed) <= width:
+        return squeezed
+    if kind == "bps":
+        return _compact_bps(value, width)
+    if kind == "bytes":
+        return _compact_bytes(value, width)
+    return text
+
+
+def _compact_bps(value: float, width: int) -> str:
+    value = float(value or 0)
+    if value == 0:
+        return "0"
+    for unit, scale in (("G", 1e9), ("M", 1e6), ("k", 1e3), ("", 1)):
+        scaled = value / scale
+        if scale != 1 and scaled < 1:
+            continue
+        for decimals in (1, 0):
+            text = f"{scaled:.{decimals}f}{unit}"
+            if len(text) <= width:
+                return text
+    return f"{value:.0e}"[:width]
+
+
+def _compact_bytes(value: float, width: int) -> str:
+    value = float(value or 0)
+    for unit, scale in (
+        ("T", 1024**4),
+        ("G", 1024**3),
+        ("M", 1024**2),
+        ("K", 1024),
+        ("B", 1),
+    ):
+        scaled = value / scale
+        if scale != 1 and scaled < 1:
+            continue
+        for decimals in (1, 0):
+            text = f"{scaled:.{decimals}f}{unit}"
+            if len(text) <= width:
+                return text
+    return f"{value:.0e}"[:width]
+
+
+def _internet_cells(
+    rows: list[dict[str, Any]], widths: Sequence[int] | None = None
+) -> list[list[Any]]:
+    def fit(text: str, index: int, value: Any, kind: str) -> str:
+        if widths is None:
+            return text
+        return _fit_numeric(text, widths[index], float(value or 0), kind)
+
+    cells: list[list[Any]] = []
+    for r in rows:
+        recv = r.get("recv_bytes")
+        sent = r.get("sent_bytes")
+        rx = r.get("rx_bps")
+        tx = r.get("tx_bps")
+        total = r.get("total_bps")
+        cells.append(
+            [
+                r.get("name") or ("unattributed" if r.get("pid") is None else f"pid {r['pid']}"),
+                r.get("pid"),
+                r.get("username"),
+                _started(r.get("started_ms")),
+                r.get("connection_count"),
+                fit(format_bytes(recv), 5, recv, "bytes"),
+                fit(format_bytes(sent), 6, sent, "bytes"),
+                fit(format_bps(rx), 7, rx, "bps"),
+                fit(format_bps(tx), 8, tx, "bps"),
+                fit(format_bps(total), 9, total, "bps"),
+            ]
+        )
+    return cells
+
+
+def internet_widths(rows: list[dict[str, Any]], width: int | None = None) -> list[int]:
+    """Freeze the column widths for repeated refreshes of the same table."""
+    return fit_widths(_INTERNET_HEADERS, _internet_cells(rows), _INTERNET_NUMERIC, width)
+
+
+def render_internet(
+    rows: list[dict[str, Any]], widths: Sequence[int] | None = None
+) -> str:
+    return table(
+        _INTERNET_HEADERS,
+        _internet_cells(rows, widths),
+        _INTERNET_NUMERIC,
+        widths=widths,
     )
 
 

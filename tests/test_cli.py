@@ -46,6 +46,82 @@ def test_history_without_database(tmp_path: Path) -> None:
     assert "No samples yet" in result.output
 
 
+def test_internet_json_sorts_by_rate(tmp_path: Path, monkeypatch) -> None:
+    from cuisle.model import InternetProcess
+
+    def fake_sample(_runner, _interval):
+        return (
+            [
+                InternetProcess(
+                    pid=1,
+                    name="slow",
+                    username="paul",
+                    started_ms=1_700_000_000_000,
+                    status="running",
+                    connection_count=1,
+                    recv_bytes=10,
+                    sent_bytes=5,
+                    rx_bps=1.0,
+                    tx_bps=2.0,
+                ),
+                InternetProcess(
+                    pid=2,
+                    name="fast",
+                    username="paul",
+                    started_ms=1_700_000_000_000,
+                    status="running",
+                    connection_count=3,
+                    recv_bytes=1000,
+                    sent_bytes=500,
+                    rx_bps=100.0,
+                    tx_bps=50.0,
+                ),
+            ],
+            2.0,
+        )
+
+    monkeypatch.setattr("cuisle.samplers.internet.sample_internet", fake_sample)
+    result = CliRunner().invoke(main, ["internet", "--json"], env=env(tmp_path))
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["interval_s"] == 2.0
+    assert [row["pid"] for row in payload["processes"]] == [2, 1]
+    assert payload["processes"][0]["total_bps"] == 150.0
+    assert payload["processes"][0]["started_ms"] == 1_700_000_000_000
+
+
+def test_internet_once_takes_one_sample(tmp_path: Path, monkeypatch) -> None:
+    from cuisle.model import InternetProcess
+
+    calls: list[int] = []
+
+    def fake_sample(_runner, _interval):
+        calls.append(1)
+        return (
+            [
+                InternetProcess(
+                    pid=7,
+                    name="browser",
+                    username="paul",
+                    started_ms=1_700_000_000_000,
+                    status="running",
+                    connection_count=1,
+                    recv_bytes=10,
+                    sent_bytes=5,
+                    rx_bps=1.0,
+                    tx_bps=2.0,
+                )
+            ],
+            2.0,
+        )
+
+    monkeypatch.setattr("cuisle.samplers.internet.sample_internet", fake_sample)
+    result = CliRunner().invoke(main, ["internet", "--once"], env=env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 1
+    assert "browser" in result.output
+
+
 def test_dashboard_opens_browser_by_default(
     tmp_path: Path, monkeypatch
 ) -> None:

@@ -22,6 +22,13 @@
     --gold: #ffd166;
     --violet: #c49bff;
     --green: #8ee08a;
+    /* Chart series: stepped for the dark surface, validated for CVD separation. */
+    --s1: #1baf7a;
+    --s2: #d95926;
+    --s3: #3987e5;
+    --s4: #c98500;
+    --s5: #9085e9;
+    --s6: #0ca30c;
     --shadow: 0 12px 40px rgba(0, 0, 0, .25);
   }
   @media (prefers-color-scheme: light) {
@@ -38,6 +45,12 @@
       --gold: #b07d00;
       --violet: #7a4fd0;
       --green: #2f8f4e;
+      --s1: #0f9c86;
+      --s2: #d94f3d;
+      --s3: #2f6fe0;
+      --s4: #b07d00;
+      --s5: #7a4fd0;
+      --s6: #2f8f4e;
       --shadow: 0 8px 28px rgba(11, 34, 48, .08);
     }
   }
@@ -51,8 +64,12 @@
     min-height: 100vh;
   }
   header {
+    position: sticky; top: 0; z-index: 10;
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    max-width: 1320px; margin: 0 auto 18px;
+    max-width: 1320px; margin: 0 auto 14px; padding: 10px 0 12px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   }
   .brand { display: flex; align-items: center; gap: 12px; }
   .brand img { width: 42px; height: 42px; border-radius: 11px; }
@@ -108,15 +125,47 @@
   .muted { color: var(--muted); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .chart-summary { color: var(--muted); font-size: 12px; margin: 0 0 6px; min-height: 18px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-  .legend .item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .legend .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
-  .chart { width: 100%; height: 220px; display: block; }
+  .history-stack { display: grid; gap: 0; min-width: 0; }
+  .chart-panel { padding: 16px 0 18px; border-top: 1px solid var(--line); border-radius: 10px; min-width: 0; scroll-margin-top: 86px; }
+  .chart-panel:first-child { border-top: 0; padding-top: 2px; }
+  .chart-panel.focus { box-shadow: 0 0 0 2px var(--accent); padding-left: 12px; padding-right: 12px; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 6px; }
+  .panel-head h3 { font-size: 15px; margin: 0; letter-spacing: -.01em; }
+  .panel-sub { color: var(--muted); font-size: 12px; margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  .legend .item { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .legend .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; flex: 0 0 auto; align-self: center; }
+  .legend .swatch.dot { border-radius: 50%; }
+  .legend .swatch.ring { box-sizing: border-box; border-radius: 50%; }
+  .legend .name { color: var(--ink); overflow-wrap: anywhere; }
+  .legend .stat { font-variant-numeric: tabular-nums; white-space: normal; }
+  .chart-wrap { position: relative; min-width: 0; }
+  .chart { width: 100%; height: 190px; display: block; touch-action: pan-y; }
   .chart text { fill: var(--muted); font-size: 10px; }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
   .chart .axis { stroke: var(--line); stroke-width: 1; }
   .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .chart .band { stroke: none; opacity: .14; }
+  .chart .marker { stroke: var(--panel); stroke-width: 1.5; }
+  .chart .marker.ring { fill: none; stroke-width: 2; }
+  .chart .end-label { fill: var(--ink); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .chart .crosshair { stroke: var(--muted); stroke-width: 1; stroke-opacity: .6; }
+  .chart .hover-ring { fill: none; stroke-width: 2; }
+  .chart-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+  .tip {
+    position: absolute; z-index: 3; pointer-events: none; opacity: 0;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+    padding: 7px 9px; box-shadow: var(--shadow); font-size: 12px;
+    transition: opacity .08s ease; max-width: 260px;
+  }
+  .tip.on { opacity: 1; }
+  .tip .t { color: var(--muted); margin-bottom: 3px; white-space: nowrap; }
+  .tip .row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .tip .sw { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+  .tip .sw.dot { border-radius: 50%; }
+  .tip .sw.ring { box-sizing: border-box; border-radius: 50%; }
+  .tip .v { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .tip .rng { color: var(--muted); font-variant-numeric: tabular-nums; }
   .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
   footer { max-width: 1320px; margin: 18px auto 0; color: var(--muted); font-size: 12px; text-align: center; }
   @media (max-width: 620px) {
@@ -157,11 +206,16 @@
   <section class="card wide">
     <div class="card-head">
       <h2>History</h2>
-      <label class="control">Chart <select id="series-select"></select></label>
+      <span id="history-summary" class="chart-summary"></span>
     </div>
-    <div id="history-summary" class="chart-summary"></div>
-    <div id="history-legend" class="legend"></div>
-    <div id="history-chart" class="empty">Waiting for the daemon…</div>
+    <div id="charts" class="history-stack">
+      <div class="empty">Waiting for the daemon…</div>
+    </div>
+    <p class="chart-note">
+      Lines break where there are no samples, so a stopped daemon or a sleeping Mac
+      is not drawn as a dip. Capacity tests are discrete measurements, so they are
+      plotted as dots rather than joined into a line.
+    </p>
   </section>
 
   <section class="card wide">
@@ -287,7 +341,7 @@
     if (range === "7d") {
       return date.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
     }
-    if (range === "30d") {
+    if (range === "30d" || range === "90d") {
       return date.toLocaleDateString([], { day: "numeric", month: "short" });
     }
     return date.toLocaleDateString([], { month: "short", year: "2-digit" });
@@ -324,30 +378,84 @@
   }
   function empty(text) { return el("div", { class: "empty", text }); }
 
-  function multiChart(seriesList, windowRange, range, formatter, title) {
-    const svg = svgEl("svg", { class: "chart", viewBox: "0 0 1000 220", preserveAspectRatio: "none", role: "img", "aria-label": title });
-    const drawable = seriesList.filter((series) => series.points && series.points.length);
-    const all = [];
+  function formatTooltipTime(ts, range) {
+    const date = new Date(ts);
+    const options = range === "1h" || range === "24h"
+      ? { hour: "2-digit", minute: "2-digit", second: "2-digit" }
+      : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
+    return date.toLocaleString([], options);
+  }
+
+  // A series is only joined across a gap if the samples are close to the
+  // series' own cadence. One missing bucket is bridged; a stopped daemon,
+  // sleep gap or sparse probe is not.
+  function gapThreshold(points) {
+    const times = points.map((point) => Number(point.ts)).filter(Number.isFinite).sort((a, b) => a - b);
+    if (times.length < 3) return Infinity;
+    const deltas = [];
+    for (let i = 1; i < times.length; i++) {
+      const delta = times[i] - times[i - 1];
+      if (delta > 0) deltas.push(delta);
+    }
+    if (!deltas.length) return Infinity;
+    deltas.sort((a, b) => a - b);
+    return deltas[Math.floor(deltas.length / 2)] * 2.5;
+  }
+
+  function splitSegments(points, threshold) {
+    const segments = [];
+    let current = [];
+    let previous = null;
+    for (const point of points) {
+      const ts = Number(point.ts);
+      if (!Number.isFinite(ts) || !Number.isFinite(Number(point.value))) continue;
+      if (previous !== null && ts - previous > threshold && current.length) {
+        segments.push(current);
+        current = [];
+      }
+      current.push(point);
+      previous = ts;
+    }
+    if (current.length) segments.push(current);
+    return segments;
+  }
+
+  const CHART_H = 190;
+
+  function chartSvg(seriesList, dataWindow, range, formatter, title, form, width, emptyText) {
+    const W = Math.max(320, Math.round(width || 1000));
+    const H = CHART_H;
+    const m = { l: 62, r: form === "line" ? 78 : 18, t: 16, b: 28 };
+    const svg = svgEl("svg", {
+      class: "chart",
+      viewBox: `0 0 ${W} ${H}`,
+      width: "100%",
+      height: String(H),
+      role: "img",
+      "aria-label": title,
+    });
+    const drawable = seriesList.filter((series) =>
+      (series.points || []).some((point) => Number.isFinite(Number(point.value))));
+    if (!drawable.length) {
+      const text = svgEl("text", { x: String(m.l), y: "38" });
+      text.textContent = emptyText || `no data in the last ${range}`;
+      svg.append(text);
+      return { svg, geo: null };
+    }
+
+    const values = [];
     for (const series of drawable) {
       for (const point of series.points) {
         for (const key of ["value", "min", "max"]) {
           const value = Number(point[key]);
-          if (Number.isFinite(value)) all.push(value);
+          if (Number.isFinite(value)) values.push(value);
         }
       }
     }
-    if (!all.length) {
-      const text = svgEl("text", { x: "12", y: "34" });
-      text.textContent = "no numeric data for this range";
-      svg.append(text);
-      return svg;
-    }
-    const W = 1000, H = 220, m = { l: 66, r: 16, t: 18, b: 30 };
-    const plotW = W - m.l - m.r, plotH = H - m.t - m.b;
-    let x0 = windowRange && Number.isFinite(windowRange.since) ? windowRange.since : null;
-    let x1 = windowRange && Number.isFinite(windowRange.until) ? windowRange.until : null;
+    let x0 = dataWindow && Number.isFinite(dataWindow.since) ? dataWindow.since : null;
+    let x1 = dataWindow && Number.isFinite(dataWindow.until) ? dataWindow.until : null;
     if (x0 === null || x1 === null) {
-      const times = drawable.flatMap((s) => s.points.map((p) => Number(p.ts))).filter(Number.isFinite);
+      const times = drawable.flatMap((series) => series.points.map((point) => Number(point.ts))).filter(Number.isFinite);
       x0 = Math.min(...times);
       x1 = Math.max(...times);
     }
@@ -355,7 +463,8 @@
       x0 = (Number.isFinite(x0) ? x0 : 0) - 1;
       x1 = (Number.isFinite(x1) ? x1 : 0) + 1;
     }
-    let yMin = Math.min(...all), yMax = Math.max(...all);
+    let yMin = Math.min(...values);
+    let yMax = Math.max(...values);
     if (yMin === yMax) {
       const pad = Math.abs(yMin) * 0.05 || 1;
       yMin -= pad;
@@ -364,35 +473,72 @@
     const yPad = (yMax - yMin) * 0.06;
     yMin -= yPad;
     yMax += yPad;
-    const x = (ts) => m.l + ((ts - x0) / (x1 - x0)) * plotW;
-    const y = (value) => m.t + ((yMax - value) / (yMax - yMin)) * plotH;
+    // Latency, CPU, memory and rates cannot be negative; do not invent a
+    // negative axis tick below zero.
+    if (Math.min(...values) >= 0) yMin = Math.max(0, yMin);
+
+    const plotW = W - m.l - m.r;
+    const plotH = H - m.t - m.b;
+    const x = (ts) => m.l + ((Number(ts) - x0) / (x1 - x0)) * plotW;
+    const y = (value) => m.t + ((yMax - Number(value)) / (yMax - yMin)) * plotH;
     const gridColor = cssVar("--line") || "#1b4050";
     const muted = cssVar("--muted") || "#8fb0b8";
+    const surface = cssVar("--panel") || "#0d2230";
 
     for (let i = 0; i <= 3; i++) {
       const value = yMin + ((yMax - yMin) * i) / 3;
       const yy = y(value);
-      svg.append(svgEl("line", { class: "grid", x1: String(m.l), y1: String(yy), x2: String(W - m.r), y2: String(yy), stroke: gridColor }));
+      svg.append(svgEl("line", {
+        class: "grid", x1: String(m.l), y1: String(yy), x2: String(W - m.r), y2: String(yy), stroke: gridColor,
+      }));
       const label = svgEl("text", { x: String(m.l - 6), y: String(yy + 3), "text-anchor": "end", fill: muted });
       label.textContent = formatter(value);
       svg.append(label);
     }
-    for (let i = 0; i <= 2; i++) {
-      const ts = x0 + ((x1 - x0) * i) / 2;
-      const label = svgEl("text", { x: String(x(ts)), y: String(H - 8), "text-anchor": i === 0 ? "start" : i === 2 ? "end" : "middle", fill: muted });
+    const ticks = W > 760 ? 4 : 3;
+    for (let i = 0; i < ticks; i++) {
+      const ts = x0 + ((x1 - x0) * i) / (ticks - 1);
+      const label = svgEl("text", {
+        x: String(x(ts)),
+        y: String(H - 8),
+        "text-anchor": i === 0 ? "start" : i === ticks - 1 ? "end" : "middle",
+        fill: muted,
+      });
       label.textContent = formatAxisTime(ts, range);
       svg.append(label);
     }
 
+    const endLabels = [];
     for (const series of drawable) {
       const color = series.color || paletteColor(0);
-      const points = series.points.filter((point) => Number.isFinite(Number(point.value)));
+      const points = series.points
+        .filter((point) => Number.isFinite(Number(point.value)))
+        .sort((a, b) => Number(a.ts) - Number(b.ts));
       if (!points.length) continue;
-      if (drawable.length === 1) {
-        const band = series.points.filter((point) => Number.isFinite(Number(point.min)) && Number.isFinite(Number(point.max)));
-        if (band.length > 1 && band.some((point) => Number(point.max) !== Number(point.min))) {
-          const top = band.map((point) => `${x(point.ts).toFixed(1)},${y(Number(point.max)).toFixed(1)}`);
-          const bottom = band.slice().reverse().map((point) => `${x(point.ts).toFixed(1)},${y(Number(point.min)).toFixed(1)}`);
+      const threshold = gapThreshold(points);
+
+      if (form === "dots") {
+        for (const point of points) {
+          const marker = {
+            class: series.ring ? "marker ring" : "marker",
+            cx: x(point.ts).toFixed(1),
+            cy: y(point.value).toFixed(1),
+            r: "3.5",
+          };
+          if (series.ring) marker.style = `stroke:${color}`;
+          else marker.fill = color;
+          svg.append(svgEl("circle", marker));
+        }
+        continue;
+      }
+
+      if (form === "line" && drawable.length === 1) {
+        const band = points.filter((point) =>
+          Number.isFinite(Number(point.min)) && Number.isFinite(Number(point.max)));
+        for (const segment of splitSegments(band, gapThreshold(band))) {
+          if (segment.length < 2 || !segment.some((point) => Number(point.max) !== Number(point.min))) continue;
+          const top = segment.map((point) => `${x(point.ts).toFixed(1)},${y(point.max).toFixed(1)}`);
+          const bottom = segment.slice().reverse().map((point) => `${x(point.ts).toFixed(1)},${y(point.min).toFixed(1)}`);
           svg.append(svgEl("path", {
             class: "band",
             d: `M${top[0]} L${top.slice(1).join(" L")} L${bottom.join(" L")} Z`,
@@ -400,18 +546,203 @@
           }));
         }
       }
-      const coords = points.map((point) => `${x(point.ts).toFixed(1)},${y(Number(point.value)).toFixed(1)}`);
-      svg.append(svgEl("polyline", {
-        class: "line",
-        points: coords.join(" "),
-        stroke: color,
-        "vector-effect": "non-scaling-stroke",
-      }));
-      if (points.length === 1) {
-        svg.append(svgEl("circle", { cx: String(x(points[0].ts)), cy: String(y(Number(points[0].value))), r: "3", fill: color }));
+
+      for (const segment of splitSegments(points, threshold)) {
+        if (segment.length === 1) {
+          svg.append(svgEl("circle", {
+            class: "marker",
+            cx: x(segment[0].ts).toFixed(1),
+            cy: y(segment[0].value).toFixed(1),
+            r: "3",
+            fill: color,
+            stroke: surface,
+          }));
+          continue;
+        }
+        const d = form === "step"
+          ? stepPath(segment, x, y)
+          : linePath(segment, x, y);
+        svg.append(svgEl("path", {
+          class: "line",
+          d,
+          stroke: color,
+          "vector-effect": "non-scaling-stroke",
+        }));
+      }
+
+      if (form === "line") {
+        const last = points[points.length - 1];
+        endLabels.push({ x: x(last.ts) + 4, y: y(last.value), text: formatter(last.value), color });
       }
     }
-    return svg;
+
+    if (endLabels.length) {
+      endLabels.sort((a, b) => a.y - b.y);
+      let previous = -Infinity;
+      for (const label of endLabels) {
+        label.y = Math.max(label.y, previous + 12);
+        previous = label.y;
+      }
+      const overflow = previous - (H - m.b + 2);
+      if (overflow > 0) for (const label of endLabels) label.y -= overflow;
+      for (const label of endLabels) {
+        svg.append(svgEl("rect", {
+          x: (label.x - 1).toFixed(1),
+          y: (label.y - 3.5).toFixed(1),
+          width: "6",
+          height: "6",
+          rx: "1.5",
+          fill: label.color,
+        }));
+        const text = svgEl("text", {
+          class: "end-label",
+          x: (label.x + 9).toFixed(1),
+          y: (label.y + 3).toFixed(1),
+        });
+        text.textContent = label.text;
+        svg.append(text);
+      }
+    }
+
+    return {
+      svg,
+      geo: { W, H, m, x, y, plotW, x0, x1, drawable },
+    };
+  }
+
+  function linePath(points, x, y) {
+    return points
+      .map((point, index) => `${index === 0 ? "M" : "L"}${x(point.ts).toFixed(1)},${y(point.value).toFixed(1)}`)
+      .join(" ");
+  }
+
+  function stepPath(points, x, y) {
+    let d = `M${x(points[0].ts).toFixed(1)},${y(points[0].value).toFixed(1)}`;
+    for (const point of points.slice(1)) {
+      d += ` H${x(point.ts).toFixed(1)} V${y(point.value).toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function attachHover(entry, svg, geo, form, formatter, range) {
+    if (!geo) return;
+    const { W, H, m, x, y, drawable } = geo;
+    const all = [];
+    for (const series of drawable) {
+      for (const point of series.points) {
+        if (Number.isFinite(Number(point.value))) all.push({ series, point });
+      }
+    }
+    if (!all.length) return;
+
+    const cross = svgEl("line", {
+      class: "crosshair", x1: "0", y1: String(m.t), x2: "0", y2: String(H - m.b), opacity: "0",
+    });
+    const ring = svgEl("circle", {
+      class: "hover-ring", cx: "0", cy: "0", r: "7", stroke: "transparent", opacity: "0",
+    });
+    svg.append(cross, ring);
+
+    const tip = entry.tip;
+
+    function hide() {
+      cross.setAttribute("opacity", "0");
+      ring.setAttribute("opacity", "0");
+      tip.classList.remove("on");
+    }
+
+    function place(clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      const localX = clientX - rect.left;
+      const localY = clientY - rect.top;
+      const maxLeft = Math.max(8, entry.wrap.clientWidth - tip.offsetWidth - 10);
+      const maxTop = Math.max(8, entry.wrap.clientHeight - tip.offsetHeight - 8);
+      tip.style.left = `${Math.max(8, Math.min(localX + 16, maxLeft))}px`;
+      tip.style.top = `${Math.max(6, Math.min(localY - 18, maxTop))}px`;
+    }
+
+    function showHeader(ts) {
+      clear(tip);
+      tip.append(el("div", { class: "t", text: formatTooltipTime(ts, range) }));
+    }
+
+    function row(series, point) {
+      const line = el("div", { class: "row" });
+      line.append(el("i", { class: `sw ${swatchClass(series, form)}`.trim(), style: swatchStyle(series) }));
+      line.append(el("span", { text: series.label }));
+      const low = Number(point.min);
+      const high = Number(point.max);
+      if (Number.isFinite(low) && Number.isFinite(high) && high !== low) {
+        line.append(el("span", { class: "rng", text: `${formatter(low)}–${formatter(high)}` }));
+      }
+      line.append(el("span", { class: "v", text: formatter(point.value) }));
+      tip.append(line);
+    }
+
+    svg.addEventListener("pointermove", (event) => {
+      const rect = svg.getBoundingClientRect();
+      const px = ((event.clientX - rect.left) / rect.width) * W;
+      const py = ((event.clientY - rect.top) / rect.height) * H;
+      if (px < m.l - 4 || px > W - m.r + 4 || py < m.t - 4 || py > H - m.b + 4) { hide(); return; }
+
+      if (form === "dots") {
+        let hit = null;
+        let best = Infinity;
+        for (const candidate of all) {
+          const dx = x(candidate.point.ts) - px;
+          const dy = y(candidate.point.value) - py;
+          const distance = Math.hypot(dx, dy);
+          if (distance < best) { best = distance; hit = candidate; }
+        }
+        if (!hit || best > 26) { hide(); return; }
+        const cx = x(hit.point.ts);
+        const cy = y(hit.point.value);
+        ring.setAttribute("cx", cx.toFixed(1));
+        ring.setAttribute("cy", cy.toFixed(1));
+        ring.setAttribute("stroke", hit.series.color || paletteColor(0));
+        ring.setAttribute("opacity", "1");
+        cross.setAttribute("opacity", "0");
+        showHeader(hit.point.ts);
+        row(hit.series, hit.point);
+        place(event.clientX, event.clientY);
+        tip.classList.add("on");
+        return;
+      }
+
+      let nearest = null;
+      let best = Infinity;
+      for (const candidate of all) {
+        const distance = Math.abs(x(candidate.point.ts) - px);
+        if (distance < best) { best = distance; nearest = Number(candidate.point.ts); }
+      }
+      if (nearest === null || best > 26) { hide(); return; }
+
+      const snap = x(nearest);
+      cross.setAttribute("x1", snap.toFixed(1));
+      cross.setAttribute("x2", snap.toFixed(1));
+      cross.setAttribute("opacity", "1");
+      ring.setAttribute("opacity", "0");
+      showHeader(nearest);
+      let rows = 0;
+      for (const series of drawable) {
+        let pick = null;
+        let pickDistance = Infinity;
+        for (const point of series.points) {
+          if (!Number.isFinite(Number(point.value))) continue;
+          const distance = Math.abs(Number(point.ts) - nearest);
+          if (distance < pickDistance) { pickDistance = distance; pick = point; }
+        }
+        if (pick && Math.abs(x(pick.ts) - snap) <= 26) {
+          row(series, pick);
+          rows += 1;
+        }
+      }
+      if (!rows) { hide(); return; }
+      place(event.clientX, event.clientY);
+      tip.classList.add("on");
+    });
+
+    svg.addEventListener("pointerleave", hide);
   }
 
   // -- state --------------------------------------------------------------
@@ -422,43 +753,54 @@
   const initialRange = RANGES.includes(urlRange || "") ? urlRange : storedRange;
   const state = {
     range: RANGES.includes(initialRange) ? initialRange : "24h",
-    groupKey: readState("cuisle.chart", ""),
-    group: null,
-    groups: {},
+    groups: [],
+    groupData: {},
+    panels: {},
     config: null,
-    groupData: null,
-    lastGroupFetch: 0,
   };
 
-  const PALETTE = ["--accent", "--coral", "--blue", "--gold", "--violet", "--green"];
-  const PALETTE_FALLBACK = ["#3be3c4", "#ff7a6b", "#7cb2ff", "#ffd166", "#c49bff", "#8ee08a"];
+  const PALETTE = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6"];
+  const PALETTE_FALLBACK = ["#1baf7a", "#d95926", "#3987e5", "#c98500", "#9085e9", "#0ca30c"];
+  const SCOPE_LABELS = { lan: "LAN", country: "Country", europe: "Europe", international: "International" };
 
   function paletteColor(index) {
     return cssVar(PALETTE[index % PALETTE.length]) || PALETTE_FALLBACK[index % PALETTE_FALLBACK.length];
   }
 
-  function downColor() { return cssVar("--coral") || "#ff7a6b"; }
-  function upColor() { return cssVar("--blue") || "#7cb2ff"; }
+  // Capacity is one shared axis, so every source's series must stay
+  // distinguishable: colour identifies the source and a hollow dot marks an
+  // upload, so download/upload never depend on colour alone.
+  function swatchClass(series, form) {
+    if (form !== "dots") return "";
+    return series.ring ? "ring" : "dot";
+  }
 
-  function addGroup(key, label, category, members, formatter) {
+  function swatchStyle(series) {
+    const color = series.color || paletteColor(0);
+    return series.ring
+      ? `background:transparent;box-shadow:inset 0 0 0 2px ${color}`
+      : `background:${color}`;
+  }
+
+  function addGroup(key, label, category, members, formatter, form) {
     const colored = members.map((member, index) => ({
       ...member,
       color: member.color || paletteColor(index),
     }));
-    state.groups[key] = { key, label, category, members: colored, formatter };
-    return state.groups[key];
+    const capacityOnly = members.every((member) =>
+      member.metric === "down_bps" || member.metric === "up_bps");
+    const group = { key, label, category, members: colored, formatter, form: form || (capacityOnly ? "dots" : "line") };
+    state.groups.push(group);
+    return group;
   }
 
-  function buildChartOptions() {
-    const select = $("series-select");
-    clear(select);
-    state.groups = {};
+  function buildGroups() {
+    state.groups = [];
     const config = state.config;
-    const anchors = config && Array.isArray(config.anchors) ? config.anchors : [
+    const anchors = (config && Array.isArray(config.anchors) ? config.anchors : [
       { name: "gateway", scope: "lan", health: ["icmp"], backend: "http" },
-    ];
+    ]).filter((anchor) => anchor.enabled !== false);
 
-    const health = el("optgroup", { label: "Health" });
     for (const scope of ["lan", "country", "europe", "international"]) {
       const members = [];
       for (const anchor of anchors) {
@@ -474,87 +816,97 @@
         }
       }
       if (members.length) {
-        const key = `health:${scope}`;
-        addGroup(key, `Health · ${scope}`, "Health", members, fmtMs);
-        health.append(el("option", {
-          value: key,
-          text: scope.charAt(0).toUpperCase() + scope.slice(1),
-        }));
+        addGroup(
+          `health:${scope}`,
+          `Health · ${SCOPE_LABELS[scope] || scope}`,
+          "Health",
+          members,
+          fmtMs,
+        );
       }
     }
 
-    const capacity = el("optgroup", { label: "Capacity" });
-    addGroup("capacity:networkquality", "Capacity · networkQuality", "Capacity", [
-      { label: "download", metric: "down_bps", scope: "capacity", anchor: "networkquality", method: "networkquality", color: downColor() },
-      { label: "upload", metric: "up_bps", scope: "capacity", anchor: "networkquality", method: "networkquality", color: upColor() },
-    ], fmtBps);
-    capacity.append(el("option", {
-      value: "capacity:networkquality",
-      text: "networkQuality (download + upload)",
-    }));
+    // Capacity sources all report bits per second, so they share one panel
+    // and one y-axis. Each source keeps its own colour and every sample stays
+    // its own series; a hollow dot is an upload, a filled dot a download.
+    const capacity = [];
+    let capacityColor = 0;
+    function addCapacitySource(label, definitions) {
+      const color = paletteColor(capacityColor++);
+      for (const definition of definitions) {
+        capacity.push({
+          ...definition,
+          label: `${label} · ${definition.label}`,
+          color,
+          ring: definition.metric === "up_bps",
+        });
+      }
+    }
+
+    addCapacitySource("networkQuality", [
+      { label: "download", metric: "down_bps", scope: "capacity", anchor: "networkquality", method: "networkquality" },
+      { label: "upload", metric: "up_bps", scope: "capacity", anchor: "networkquality", method: "networkquality" },
+    ]);
 
     for (const anchor of anchors) {
       const backend = anchor.backend || "http";
-      const members = [];
+      const definitions = [];
       if (backend === "http") {
         if (anchor.download_url) {
-          members.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: downColor() });
+          definitions.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
         }
         if (anchor.upload_url) {
-          members.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: upColor() });
+          definitions.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
         }
       } else if (backend === "speedtest") {
-        members.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: downColor() });
-        members.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: upColor() });
+        definitions.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
+        definitions.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
       } else if (backend === "iperf3") {
         if (anchor.direction === "up" || anchor.direction === "both") {
-          members.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: upColor() });
+          definitions.push({ label: "upload", metric: "up_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
         }
         if (anchor.direction === "down" || anchor.direction === "both") {
-          members.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend, color: downColor() });
+          definitions.push({ label: "download", metric: "down_bps", scope: anchor.scope, anchor: anchor.name, method: backend });
         }
       }
-      if (members.length) {
-        const key = `capacity:${anchor.name}`;
-        addGroup(key, `Capacity · ${anchor.name}`, "Capacity", members, fmtBps);
-        capacity.append(el("option", {
-          value: key,
-          text: `${anchor.name} (${members.map((member) => member.label).join(" + ")})`,
-        }));
-      }
+      if (definitions.length) addCapacitySource(anchor.name, definitions);
     }
+    if (capacity.length) addGroup("capacity", "Capacity", "Capacity", capacity, fmtBps);
 
-    const host = el("optgroup", { label: "Host" });
     addGroup("host", "Host · CPU and memory", "Host", [
-      { label: "CPU %", metric: "cpu_pct", color: cssVar("--accent") || "#3be3c4" },
-      { label: "Memory %", metric: "mem_pct", color: cssVar("--blue") || "#7cb2ff" },
+      { label: "CPU %", metric: "cpu_pct", color: paletteColor(0) },
+      { label: "Memory %", metric: "mem_pct", color: paletteColor(2) },
     ], (value) => fmtPct(value));
-    host.append(el("option", { value: "host", text: "CPU + memory" }));
-
-    select.append(health, capacity, host);
-    const keys = Object.keys(state.groups);
-    let selected = null;
-    if (urlChart && state.groups[urlChart]) selected = urlChart;
-    if (!selected && state.groups[state.groupKey]) selected = state.groupKey;
-    if (!selected) {
-      selected = ["health:lan", "health:country", "capacity:networkquality", keys[0]].find((key) => state.groups[key]) || null;
-    }
-    if (selected) {
-      select.value = selected;
-      state.groupKey = selected;
-      state.group = state.groups[selected];
-      writeState("cuisle.chart", selected);
-    }
-    select.addEventListener("change", () => {
-      const key = select.value;
-      if (!state.groups[key]) return;
-      state.groupKey = key;
-      state.group = state.groups[key];
-      writeState("cuisle.chart", key);
-      refresh(true);
-    });
   }
 
+  function buildPanels() {
+    const stack = $("charts");
+    clear(stack);
+    state.panels = {};
+    for (const group of state.groups) {
+      const panel = el("section", { class: "chart-panel" });
+      panel.dataset.groupKey = group.key;
+      const sub = el("span", { class: "panel-sub", text: "" });
+      const head = el("div", { class: "panel-head" });
+      head.append(el("h3", { text: group.label }), sub);
+      const legend = el("div", { class: "legend" });
+      const wrap = el("div", { class: "chart-wrap" });
+      const tip = el("div", { class: "tip" });
+      wrap.append(tip);
+      panel.append(head, legend, wrap);
+      stack.append(panel);
+      state.panels[group.key] = { panel, sub, legend, wrap, tip };
+    }
+    if (!state.groups.length) stack.append(empty("No anchors are configured."));
+  }
+
+  function focusDeepLink() {
+    if (!urlChart || !state.panels[urlChart]) return;
+    const panel = state.panels[urlChart].panel;
+    panel.classList.add("focus");
+    setTimeout(() => panel.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    setTimeout(() => panel.classList.remove("focus"), 2600);
+  }
 
   function buildRangeOptions() {
     const select = $("range-select");
@@ -562,6 +914,7 @@
     select.addEventListener("change", () => {
       state.range = select.value;
       writeState("cuisle.range", state.range);
+      state.groupData = {};
       refresh(true);
     });
   }
@@ -709,54 +1062,95 @@
   }
 
   function seriesStats(points) {
-    const values = points.map((point) => Number(point.value)).filter(Number.isFinite);
-    if (!values.length) return null;
-    const avg = values.reduce((a, b) => a + b, 0) / values.length;
-    const min = Math.min(...points.map((point) => Number(point.min ?? point.value)).filter(Number.isFinite));
-    const max = Math.max(...points.map((point) => Number(point.max ?? point.value)).filter(Number.isFinite));
-    return { last: values[values.length - 1], avg, min, max, count: points.length };
+    let sum = 0;
+    let weight = 0;
+    let last = null;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const point of points) {
+      const value = Number(point.value);
+      if (!Number.isFinite(value)) continue;
+      const n = Number(point.n) > 0 ? Number(point.n) : 1;
+      sum += value * n;
+      weight += n;
+      last = value;
+      const low = Number(point.min);
+      const high = Number(point.max);
+      min = Math.min(min, Number.isFinite(low) ? low : value);
+      max = Math.max(max, Number.isFinite(high) ? high : value);
+    }
+    if (!weight) return null;
+    return { last, avg: sum / weight, min, max, count: points.length };
   }
 
-  function renderLegend(data, formatter) {
-    const node = $("history-legend");
+  function renderLegend(node, seriesList, formatter, form) {
     clear(node);
-    for (const series of data.series) {
+    for (const series of seriesList) {
       const stats = seriesStats(series.points || []);
       const item = el("span", { class: "item" });
-      item.append(el("i", { class: "swatch", style: `background:${series.color || paletteColor(0)}` }));
-      item.append(el("span", { text: series.label }));
+      item.append(el("i", { class: `swatch ${swatchClass(series, form)}`.trim(), style: swatchStyle(series) }));
+      item.append(el("span", { class: "name", text: series.label }));
       if (stats) {
-        item.append(el("span", { class: "muted", text: `${formatter(stats.last)} · avg ${formatter(stats.avg)}` }));
-        item.title = `${series.label}: last ${formatter(stats.last)} · avg ${formatter(stats.avg)} · min ${formatter(stats.min)} · max ${formatter(stats.max)} · ${stats.count} buckets`;
+        item.append(el("span", { class: "stat", text: `last ${formatter(stats.last)} · avg ${formatter(stats.avg)}` }));
+        item.append(el("span", { class: "stat", text: `range ${formatter(stats.min)}–${formatter(stats.max)}` }));
+        item.title = `${series.label}: ${stats.count} samples in ${state.range}`;
       } else {
-        item.append(el("span", { class: "muted", text: "no data" }));
+        item.append(el("span", { class: "stat", text: "no data" }));
         if (series.error) item.title = series.error;
       }
       node.append(item);
     }
   }
 
-  function renderGroup(data) {
-    const summary = $("history-summary");
-    const node = $("history-chart");
-    const legend = $("history-legend");
-    clear(node);
-    clear(legend);
-    const group = state.group;
-    if (!group) {
-      summary.textContent = "No chart group selected.";
-      node.append(empty("No chart group selected."));
+  function renderPanel(group, data) {
+    const entry = state.panels[group.key];
+    if (!entry) return;
+    const series = data && data.series ? data.series : [];
+    const resolutions = [...new Set(series.map((item) => item.resolution).filter(Boolean))];
+    const withData = series.filter((item) => (item.points || []).length);
+    entry.sub.textContent = withData.length
+      ? `${state.range} · ${resolutions.join(" / ") || "no data"} · ${withData.length} series`
+      : `no data in ${state.range}`;
+    renderLegend(entry.legend, series, group.formatter, group.form);
+    const old = entry.wrap.querySelector("svg");
+    if (old) old.remove();
+    const oldEmpty = entry.wrap.querySelector(".chart-empty");
+    if (oldEmpty) oldEmpty.remove();
+    if (!withData.length) {
+      const note = empty(`No data in the last ${state.range}.`);
+      note.classList.add("chart-empty");
+      entry.wrap.insertBefore(note, entry.tip);
       return;
     }
-    if (!data || !data.series || !data.series.length) {
-      summary.textContent = `${group.label} · no data for ${state.range}`;
-      node.append(empty("No data for this range."));
-      return;
+    const chart = chartSvg(
+      series,
+      data && data.window,
+      state.range,
+      group.formatter,
+      group.label,
+      group.form,
+      entry.wrap.clientWidth || 1000,
+      `No data in the last ${state.range}.`,
+    );
+    entry.wrap.insertBefore(chart.svg, entry.tip);
+    attachHover(entry, chart.svg, chart.geo, group.form, group.formatter, state.range);
+  }
+
+  function updateHistorySummary() {
+    const resolutions = new Set();
+    let seriesCount = 0;
+    for (const group of state.groups) {
+      const cached = state.groupData[group.key];
+      if (!cached) continue;
+      for (const series of cached.data.series || []) {
+        if (series.resolution) resolutions.add(series.resolution);
+        if ((series.points || []).length) seriesCount += 1;
+      }
     }
-    const resolutions = [...new Set(data.series.map((series) => series.resolution).filter(Boolean))];
-    summary.textContent = `${group.label} · ${state.range} · ${resolutions.join("/") || "no data"} · ${data.series.length} series`;
-    renderLegend(data, group.formatter);
-    node.append(multiChart(data.series, data.window, state.range, group.formatter, group.label));
+    const parts = [state.range, `${state.groups.length} charts`];
+    if (resolutions.size) parts.push([...resolutions].join(" / "));
+    if (seriesCount) parts.push(`${seriesCount} series`);
+    $("history-summary").textContent = parts.join(" · ");
   }
 
   // -- data ---------------------------------------------------------------
@@ -802,6 +1196,29 @@
     return { series, window: windowRange, group };
   }
 
+  async function refreshPanels(force) {
+    const now = Date.now();
+    await Promise.all(state.groups.map(async (group) => {
+      const cached = state.groupData[group.key];
+      if (!force && cached && now - cached.at < 30000) return;
+      try {
+        const data = await fetchGroup(group);
+        state.groupData[group.key] = { data, at: Date.now() };
+        renderPanel(group, data);
+      } catch (error) {
+        const data = {
+          series: group.members.map((member) => ({ ...member, points: [], resolution: null })),
+          window: null,
+        };
+        state.groupData[group.key] = { data, at: Date.now() };
+        renderPanel(group, data);
+        const entry = state.panels[group.key];
+        if (entry) entry.sub.textContent = error.message;
+      }
+    }));
+    updateHistorySummary();
+  }
+
   let timer = null;
   let busy = false;
   let pendingForce = false;
@@ -810,50 +1227,47 @@
     if (busy) { pendingForce = pendingForce || forceGroup; return; }
     busy = true;
     clearTimeout(timer);
-    const wantGroup = forceGroup || !state.groupData || Date.now() - state.lastGroupFetch > 30000;
-    const groupPromise = state.group
-      ? (wantGroup ? fetchGroup(state.group) : Promise.resolve(state.groupData))
-      : Promise.resolve(null);
-    const [statusResult, eventsResult, groupResult] = await Promise.allSettled([
+    await Promise.allSettled([
       api("/api/status"),
       api(`/api/events?since=${encodeURIComponent(state.range)}&limit=200`),
-      groupPromise,
-    ]);
-    if (statusResult.status === "fulfilled") {
-      renderStatus(statusResult.value);
-    } else {
-      const badgeNode = $("link-badge");
-      badgeNode.className = "badge warn";
-      badgeNode.textContent = "daemon not reachable";
-      for (const id of ["link-card", "host-card", "health-card", "throughput-card", "network-card", "process-card", "connections-card"]) {
-        const node = $(id);
-        if (node) { clear(node); node.append(empty(statusResult.reason.message)); }
+      refreshPanels(forceGroup),
+    ]).then(([statusResult, eventsResult]) => {
+      if (statusResult.status === "fulfilled") {
+        renderStatus(statusResult.value);
+      } else {
+        const badgeNode = $("link-badge");
+        badgeNode.className = "badge warn";
+        badgeNode.textContent = "daemon not reachable";
+        for (const id of ["link-card", "host-card", "health-card", "throughput-card", "network-card", "process-card", "connections-card"]) {
+          const node = $(id);
+          if (node) { clear(node); node.append(empty(statusResult.reason.message)); }
+        }
       }
-    }
-    if (eventsResult.status === "fulfilled") {
-      renderEvents(eventsResult.value.events || [], state.range);
-    } else {
-      const node = $("events-card");
-      clear(node);
-      node.append(empty(eventsResult.reason.message));
-    }
-    if (groupResult.status === "fulfilled" && groupResult.value) {
-      if (wantGroup) {
-        state.groupData = groupResult.value;
-        state.lastGroupFetch = Date.now();
+      if (eventsResult.status === "fulfilled") {
+        renderEvents(eventsResult.value.events || [], state.range);
+      } else {
+        const node = $("events-card");
+        clear(node);
+        node.append(empty(eventsResult.reason.message));
       }
-      renderGroup(groupResult.value);
-    } else if (groupResult.status === "rejected") {
-      const node = $("history-chart");
-      clear(node);
-      node.append(empty(groupResult.reason.message));
-      $("history-summary").textContent = "";
-      clear($("history-legend"));
-    }
+    });
     busy = false;
     const nextForce = pendingForce;
     pendingForce = false;
     timer = setTimeout(() => refresh(nextForce), document.hidden ? 15000 : 5000);
+  }
+
+  let resizeTimer = null;
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        for (const group of state.groups) {
+          const cached = state.groupData[group.key];
+          if (cached) renderPanel(group, cached.data);
+        }
+      }, 160);
+    }).observe($("charts"));
   }
 
   async function init() {
@@ -863,7 +1277,9 @@
     } catch {
       state.config = null;
     }
-    buildChartOptions();
+    buildGroups();
+    buildPanels();
+    focusDeepLink();
     await refresh(true);
   }
 
