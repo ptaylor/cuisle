@@ -386,6 +386,90 @@ def internet(
         raise click.ClickException(str(exc)) from exc
 
 
+@main.command("map")
+@click.option(
+    "--interval",
+    type=click.IntRange(1, 30),
+    default=2,
+    show_default=True,
+    help="Seconds per refresh: the gap between the two netstat samples.",
+)
+@click.option(
+    "--port",
+    type=click.IntRange(1, 65535),
+    default=8788,
+    show_default=True,
+    help="Loopback port for the graph page.",
+)
+@click.option(
+    "--retention",
+    type=click.IntRange(5, 600),
+    default=30,
+    show_default=True,
+    help="Seconds a dropped connection stays greyed before removal.",
+)
+@click.option("--no-dns", is_flag=True, help="Do not reverse-resolve remote addresses.")
+@click.option("--no-open", is_flag=True, help="Print the URL instead of opening a browser.")
+@click.option(
+    "--json", "as_json", is_flag=True, help="One machine-readable snapshot, then exit."
+)
+def map_command(
+    interval: int,
+    port: int,
+    retention: int,
+    no_dns: bool,
+    no_open: bool,
+    as_json: bool,
+) -> None:
+    """Serve a live graph of processes and the internet addresses they use.
+
+    Each process is a source node and each distinct remote IP is a target node,
+    labelled with its address and, when reverse DNS is on, its PTR name. A
+    target shared by two processes is one node with two edges; an edge carries
+    the send/receive rate and the byte totals of the sockets open at sample
+    time. A connection that drops is kept, greyed, for --retention seconds.
+
+    The page is served on 127.0.0.1 only and reads the machine with two
+    `netstat` snapshots per refresh. It is read-only: no database writes and no
+    changes to any connection. `--json` takes one sample and exits, with
+    reverse DNS resolved synchronously for that snapshot.
+    """
+    from cuisle.map_server import make_map_server
+    from cuisle.samplers.map import DnsCache, MapMonitor
+
+    dns = DnsCache(enabled=not no_dns, sync=as_json)
+    monitor = MapMonitor(
+        interval_s=interval, retention_s=retention, dns=dns
+    )
+    if as_json:
+        try:
+            monitor.sample_once()
+        except RuntimeError as exc:
+            raise click.ClickException(str(exc)) from exc
+        _print_json(monitor.snapshot())
+        return
+
+    monitor.start()
+    try:
+        server = make_map_server(monitor, "127.0.0.1", port)
+    except OSError as exc:
+        monitor.stop()
+        raise click.ClickException(
+            f"map could not bind 127.0.0.1:{port}: {exc}"
+        ) from exc
+    url = f"http://127.0.0.1:{port}/"
+    click.echo(f"Cuisle connection map: {url}  (Ctrl-C to stop)")
+    if not no_open:
+        _open_dashboard(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        monitor.stop()
+
+
 @main.command()
 @click.option("--since", default="5m", show_default=True)
 @click.option("--anchor", default=None, help="Only one anchor.")

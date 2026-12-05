@@ -121,13 +121,14 @@ def _is_peerless_udp(row: dict[str, Any]) -> bool:
     return not _local_endpoint(row["local_addr"])
 
 
-def _is_internet_row(row: dict[str, Any], networks: list[Any]) -> bool:
+def is_internet_row(row: dict[str, Any], networks: list[Any]) -> bool:
+    """True for a live socket whose peer is off-link (or a peerless UDP flow)."""
     return row["state"] not in _CLOSED_STATES and (
         is_internet_address(row["remote_addr"], networks) or _is_peerless_udp(row)
     )
 
 
-def _socket_key(row: dict[str, Any]) -> tuple[Any, ...]:
+def socket_key(row: dict[str, Any]) -> tuple[Any, ...]:
     return (
         row["proto"],
         row["local_addr"],
@@ -138,7 +139,7 @@ def _socket_key(row: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
-def _process_info(
+def process_info(
     pid: int, psutil_module: Any
 ) -> tuple[str | None, str | None, int | None, str | None]:
     try:
@@ -163,10 +164,10 @@ def aggregate(
     """Aggregate two netstat snapshots into per-process internet traffic."""
     elapsed = max(0.001, duration_s)
     previous = {
-        _socket_key(row): row for row in first if _is_internet_row(row, networks)
+        socket_key(row): row for row in first if is_internet_row(row, networks)
     }
     current = {
-        _socket_key(row): row for row in second if _is_internet_row(row, networks)
+        socket_key(row): row for row in second if is_internet_row(row, networks)
     }
     totals: dict[int | None, dict[str, Any]] = {}
     for key, row in current.items():
@@ -195,7 +196,7 @@ def aggregate(
         if pid is None:
             name, username, started_ms, status = "unattributed", None, None, None
         else:
-            name, username, started_ms, status = _process_info(pid, psutil_module)
+            name, username, started_ms, status = process_info(pid, psutil_module)
         rows.append(
             InternetProcess(
                 pid=pid,
@@ -209,7 +210,7 @@ def aggregate(
     return rows
 
 
-def _snapshot(runner: Runner) -> list[dict[str, Any]]:
+def snapshot_sockets(runner: Runner) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     errors: list[str] = []
     for proto in _PROTOCOLS:
@@ -228,9 +229,9 @@ def sample_internet(
 ) -> tuple[list[InternetProcess], float]:
     """Sample netstat twice and return per-process internet traffic and the gap."""
     networks = local_networks(psutil_module)
-    first = _snapshot(runner)
+    first = snapshot_sockets(runner)
     started = time.monotonic()
     time.sleep(max(0.0, interval_s))
-    second = _snapshot(runner)
+    second = snapshot_sockets(runner)
     elapsed = max(0.001, time.monotonic() - started)
     return aggregate(first, second, networks, elapsed, psutil_module), elapsed

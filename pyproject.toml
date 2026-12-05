@@ -46,7 +46,7 @@ cuisle = "cuisle.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-cuisle = ["dashboard.html", "icons/*"]
+cuisle = ["dashboard.html", "map.html", "icons/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

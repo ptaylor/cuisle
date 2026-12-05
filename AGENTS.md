@@ -15,7 +15,7 @@ except the probe anchors the user configures.
 
 **Working MVP.** The package, daemon, samplers, probes, SQLite store, rollups,
 CLI, dashboard, report, icon pipeline and tests are implemented and run on
-macOS 15.7.9. `pytest` passes 72 tests and `ruff check .` is clean.
+macOS 15.7.9. `pytest` passes 79 tests and `ruff check .` is clean.
 
 Working and exercised on this Mac:
 
@@ -31,6 +31,11 @@ Working and exercised on this Mac:
 - `cuisle internet` lists live per-process internet traffic — off-link peers,
   active peerless UDP and unattributed sockets — from two netstat snapshots and
   refreshes until interrupted; exercised against this Mac's connections.
+- `cuisle map` serves a live bipartite graph of processes and remote IP
+  targets on loopback: cached reverse DNS, one target node per address, one
+  edge per process/target pair, and a 30-second grey retention window for
+  dropped connections; exercised against this Mac's connections and with
+  `--json`.
 
 Known gaps, stated so they are not mistaken for working features:
 
@@ -58,7 +63,7 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[corewlan]"     # optional Wi-Fi details
 ./install.sh ~/bin                         # idempotent symlink
 
-.venv/bin/python -m pytest                 # 72 tests, no live network
+.venv/bin/python -m pytest                 # 79 tests, no live network
 .venv/bin/python -m ruff check .
 ./tools/make-icons.sh                      # rebuild PNGs/favicon (ImageMagick)
 
@@ -72,6 +77,8 @@ python3 -m venv .venv
 .venv/bin/cuisle status
 .venv/bin/cuisle internet                  # top-like live refresh until Ctrl-C
 .venv/bin/cuisle internet --once --json    # one machine-readable snapshot
+.venv/bin/cuisle map --no-open             # live graph on 127.0.0.1:8788
+.venv/bin/cuisle map --json --no-dns       # one snapshot, no reverse DNS
 .venv/bin/cuisle health --now              # run probes without the daemon
 .venv/bin/cuisle speed --now               # runs networkQuality: ~90 MB
 .venv/bin/cuisle speed --now --no-networkquality  # regional HTTP/backend only
@@ -107,6 +114,18 @@ Rules for commands:
   delta over `--interval`. Column widths are frozen on the first refresh so
   the table does not jump; numeric cells compact to that width (`1.3k`)
   instead of being clipped.
+- `map` is live and read-only: it binds `127.0.0.1` only (never the configured
+  dashboard host), writes nothing, and uses the same two-snapshot rule. A node
+  is keyed by normalised remote IP, never by domain, so two processes hitting
+  the same address share one node and keep separate edges. Reverse DNS is on by
+  default in this command, run on a background thread with a TTL cache;
+  `--no-dns` disables it and names are never persisted. Dropped edges and
+  their nodes stay in the payload for `--retention` seconds (default 30) with
+  `active: false`, then are pruned; the client greys them rather than hiding
+  them early. Clicking a node focuses it: unrelated process nodes desaturate,
+  unrelated edges and labels recede, and non-matching table rows dim. A click
+  on empty space, the focus chip or Escape clears the focus; selection survives
+  polls and is dropped when its node is pruned.
 
 ## Layout
 
@@ -120,6 +139,7 @@ The implementation is in place; this is the current layout.
 | `src/cuisle/samplers/processes.py` | Host and per-process CPU, memory, thread and network sampling. |
 | `src/cuisle/samplers/connections.py` | TCP/UDP sockets from `netstat`, PID-to-name mapping, per-socket deltas. |
 | `src/cuisle/samplers/internet.py` | Live per-process off-link traffic: two `netstat` snapshots, local-subnet filtering, rate and total aggregation. |
+| `src/cuisle/samplers/map.py` | Live process-to-IP graph: edge aggregation, thread-safe store, grey retention, background reverse-DNS cache, sampling monitor. |
 | `src/cuisle/samplers/interfaces.py` | Active route, addresses, Wi-Fi/Ethernet classification, link counters. |
 | `src/cuisle/samplers/health.py` | DNS/TCP/TLS/HTTP/ICMP probes per anchor and scope. |
 | `src/cuisle/samplers/throughput.py` | Throughput scheduling and result normalisation. |
@@ -130,13 +150,15 @@ The implementation is in place; this is the current layout.
 | `src/cuisle/rollup.py` | Raw to 5-minute/hourly aggregates and scheduled pruning. |
 | `src/cuisle/server.py` | Loopback HTTP server, JSON API (including rollup-aware `/api/series`), and `/icon.svg` / `/favicon.ico` / `/apple-touch-icon.png` routes. |
 | `src/cuisle/dashboard.html` | Single-file dashboard (inline CSS/JS/SVG) with one range control, every chart stacked as a panel, gap-aware lines, discrete capacity dots, hover tooltips, legends and the event list; links the icon as favicon and header logo. |
+| `src/cuisle/map_server.py` | Loopback HTTP server and `/api/map` JSON for the live connection map; serves `map.html` and the shared icon routes. |
+| `src/cuisle/map.html` | Single-file bipartite graph UI: inline SVG, live polling, direction-coloured edges with rate/total labels, grey dropped nodes/edges, click-to-focus selection, hover tooltips and a table view. |
 | `src/cuisle/service.py` | launchd plist generation, install/uninstall/start/stop/status. |
 | `src/cuisle/util.py` | Duration parsing and human-readable byte/rate/time formatting. |
 | `src/cuisle/icons/icon.svg` | Single source of the Cuisle mark: a heartbeat pulse on a network ring. |
 | `src/cuisle/icons/*.png`, `favicon.ico` | Rasterised README/favicon/app sizes; generated by `tools/make-icons.sh` and committed. |
 | `src/cuisle/report.py` | Self-contained HTML report generated from the database. |
 | `src/cuisle/model.py` | Dataclasses shared by samplers, storage and renderers. |
-| `tests/` | pytest suite (72 tests). |
+| `tests/` | pytest suite (79 tests). |
 | `tests/fixtures/` | Sanitised command output and schema-only JSON fixtures, with regeneration commands. |
 | `.gitignore` | Python/runtime ignore rules; icons and fixtures stay tracked. |
 | `install.sh` | Symlinks the `cuisle` command into the target directory; warns when it is not on `PATH`. |
@@ -292,20 +314,26 @@ The implementation is in place; this is the current layout.
   - Do not use click for the daemon's scheduling or HTTP server.
 - **Docs**: https://click.palletsprojects.com/
 
-### Vanilla JavaScript dashboard
+### Vanilla JavaScript UIs
 
-- **Role**: the loopback-only web UI served by `server.py`.
+- **Role**: the loopback-only web UIs served by `server.py` (dashboard) and
+  `map_server.py` (live connection map).
 - **Version**: browser-native ES2020+; no build step, no framework, no CDN.
 - **Best Practices**:
-  - One `dashboard.html` with inline CSS/JS/SVG, per the house rule on embedded
-    assets.
+  - One self-contained HTML file per UI (`dashboard.html`, `map.html`) with
+    inline CSS/JS/SVG, per the house rule on embedded assets.
   - Escape every server-supplied string before inserting it into markup; use
-    `textContent` where possible.
-  - Fetch the JSON API; never embed a snapshot of live data in the HTML.
-  - Keep charts as inline SVG built from the returned series; no chart library
-    unless it earns its place.
-  - The dashboard is read-only. Destructive actions, if ever added, go through
-    the CLI or an explicit confirmed endpoint.
+    `textContent` where possible. This matters more for the map, where process
+    names and PTR answers are untrusted strings.
+  - Fetch the JSON API; never embed a snapshot of live data in the HTML. Poll
+    with a timeout chain, not `setInterval`, so a slow API cannot pile up
+    requests; show a stale/error badge and keep the last good render.
+  - Keep charts as inline SVG built from the returned data; no chart library
+    unless it earns its place. Validate direction/status colours against the
+    panel surface in both modes and keep a non-colour encoding (labels,
+    dashes, shape) for every state.
+  - The UIs are read-only. Destructive actions, if ever added, go through the
+    CLI or an explicit confirmed endpoint.
 - **Docs**: https://developer.mozilla.org/docs/Web/JavaScript
 
 ### ImageMagick (build-time, icons)
@@ -509,6 +537,20 @@ The implementation is in place; this is the current layout.
     includes such a socket only once it has transferred bytes and its local end
     is not loopback or link-local; it may still be local multicast (mDNS) or a
     local service, so the command does not claim a peer it cannot see.
+33. **Reverse DNS is sparse and blocking; never resolve on the sampling thread.**
+    `socket.gethostbyaddr` is a blocking C call with no timeout. Many CDN and
+    cloud addresses (Google, Cloudflare, Dropbox, Apple edges) publish no PTR,
+    so an IP must be the node identity and a missing name is normal, not an
+    error. Cache positive answers for an hour and negatives for five minutes,
+    deduplicate in-flight lookups, and resolve on a worker thread. Never key a
+    graph node by PTR name: one domain spans many addresses, and the same
+    address can be reached from several processes.
+34. **A bipartite map must encode identity and state beyond colour.** Processes
+    are rounded rectangles, targets circles, active edges solid, dropped edges
+    dashed and greyed; every edge also carries down/up rate and total labels,
+    and the table repeats the numbers. The three direction colours are
+    validated against `--panel` in both modes; do not reuse the brighter UI
+    accent tokens for edges without re-running the palette check.
 
 ## Project rules
 
@@ -540,8 +582,11 @@ The implementation is in place; this is the current layout.
   tests on battery and expensive links. Every interval is configurable.
   `speedtest` and `iperf3` transfer real data and get the same guards.
 - **Privacy by default.** No telemetry, no cloud account, no reverse DNS
-  unless configured, no packet capture, no content. Only configured probe
-  traffic leaves the machine. The database, logs and dashboard stay local.
+  outside `cuisle map`, no packet capture, no content. Naming targets is the
+  map's purpose, so it performs PTR lookups by default; `--no-dns` disables
+  them and results are cached in memory only, never stored. Only configured
+  probe traffic and those PTR queries leave the machine. The database, logs
+  and dashboards stay local.
 - **Time is explicit.** Store UTC epoch milliseconds; display in the system
   timezone; use monotonic time for schedules; record clock jumps and sleep gaps
   as events.
@@ -786,6 +831,14 @@ with a `--once` snapshot mode, peerless-UDP and unattributed-socket handling,
 and frozen column widths, plus tests, and updated the README and this file to
 match. The session did not expose an effort setting, so no effort level is
 claimed.
+
+On 2026-12-05 Claude Code (DeepSeek Flash) added `cuisle map`: a loopback live
+bipartite graph of processes and remote IPs with cached reverse DNS, per-edge
+down/up rates and totals, shared target nodes, a grey retention window for
+dropped connections, a `/api/map` JSON endpoint, an inline-SVG page and a
+`--json` one-shot mode. Tests cover grouping, retention, DNS caching and the
+server; the README and this file were updated to match. The session did not
+expose an effort setting, so no effort level is claimed.
 
 Any later change written with an assistant must add its own record under the
 rules above.

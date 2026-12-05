@@ -25,7 +25,9 @@ Working and exercised on macOS 15.7.9:
   `networkQuality` JSON parsing.
 - The daemon loop, loopback dashboard, HTML report, rollups, retention and
   `install.sh`.
-- 72 tests and a clean `ruff check .`.
+- `cuisle map`, the live process-to-IP graph with cached reverse DNS and grey
+  retention; exercised against this Mac's connections.
+- 79 tests and a clean `ruff check .`.
 
 Not yet exercised on this machine:
 
@@ -182,6 +184,23 @@ on the first refresh so the table does not jump as values change; numeric
 cells compact (`1.3k`, `2.8kbps`) to stay inside the frozen width instead of
 truncating. The command is read-only and does not need the daemon.
 
+`cuisle map` turns the same socket data into a live bipartite graph served on
+`127.0.0.1:8788`. Each process is a source node; each distinct remote IP is one
+target node, labelled with its address and (when reverse DNS is on) its PTR
+name. An edge aggregates every socket between that process and that IP and
+carries the current down/up rate plus the byte totals of the sockets open at
+sample time. A target shared by two processes stays one node with two edges.
+When a connection disappears, its edge — and any process or target left with no
+live edge — stays greyed for `--retention` seconds (30 by default) before
+removal. The page polls `/api/map` and updates in place; `--json` takes one
+snapshot without serving. Click a process or target to focus it: unrelated
+process nodes desaturate, unrelated edges and labels recede, and the table dims
+the rows that do not belong to the selection. Clicking empty space, the focus
+chip or pressing Escape clears the focus. Reverse DNS is on by default for this
+command, resolved on a background thread with a TTL cache so a slow PTR lookup
+never stalls sampling; `--no-dns` turns it off. Like `internet`, the map is
+read-only, needs no daemon and writes nothing to the database.
+
 ### Interfaces and Wi-Fi
 
 `route -n get default` gives the interface carrying the default route;
@@ -311,6 +330,7 @@ Units are in the JSON key names (`latency_ms`, `down_bps`, `rssi_dbm`).
 | `cuisle processes` | Top processes by CPU, memory, received bytes or sent bytes. |
 | `cuisle connections` | Sockets, filtered by state, process or address. |
 | `cuisle internet` | Live per-process internet traffic: totals, rates, connection count, owner and start time, busiest first. Refreshes in place until Ctrl-C; `--once` (or `--json`) takes one sample, and `--active` hides idle connections. |
+| `cuisle map` | Live process-to-internet graph on loopback: one node per remote IP (labelled with PTR name), one edge per process/target pair with down/up rates and totals; dropped connections stay greyed for `--retention` seconds. `--json` prints one snapshot; `--no-dns` disables reverse lookups. |
 | `cuisle health` | Latest latency, loss and jitter per anchor; `--now` runs the probes. |
 | `cuisle speed` | Run a throughput test now with `--now` (`--backend` is `http`, `speedtest` or `iperf3`; `--no-networkquality` skips the ~90 MB Apple test), or show the last result. |
 | `cuisle history` | Query a series over time (`--metric`, `--scope`, `--anchor`, `--method`, `--since`, `--resolution auto|raw|5m|1h`, `--points`). |
@@ -415,6 +435,11 @@ for app packaging.
 - **No content, no packet capture.** Cuisle records metadata: process names,
   addresses, ports, byte counts, timings and status codes. It does not capture
   packets, read payloads, decrypt TLS or record browsing history.
+- **Reverse DNS is explicit.** `cuisle map` resolves remote addresses to PTR
+  names through the system resolver by default, because naming the targets is
+  that command's purpose; `--no-dns` disables it. Names are cached in memory
+  only and never written to the database. `cuisle internet`, the daemon and the
+  dashboard do not perform reverse lookups.
 - **Retention is bounded.** Raw samples 7 days, 5-minute rollups 90 days,
   hourly rollups 1 year, all configurable. The retention job prunes in
   batches; the database does not grow without limit.
@@ -580,7 +605,7 @@ reference an environment variable rather than writing the token into the file.
 Run the tests and lint:
 
 ```sh
-.venv/bin/python -m pytest        # 72 tests, offline
+.venv/bin/python -m pytest        # 79 tests, offline
 .venv/bin/python -m ruff check .
 .venv/bin/cuisle doctor
 ```
@@ -658,3 +683,11 @@ per-process view of internet traffic that refreshes in place until interrupted,
 with a `--once` snapshot mode, peerless-UDP and unattributed-socket handling,
 and frozen column widths. The session did not expose an effort setting, so no
 effort level is claimed.
+
+On 2026-12-05 Claude Code (DeepSeek Flash) added `cuisle map`, a loopback live
+graph of processes and their remote IP targets: one target node per address,
+one edge per process/target pair with down/up rates and totals, cached reverse
+DNS resolved off the sampling thread, and a grey retention window for dropped
+connections. The same session wrote `samplers/map.py`, `map_server.py`,
+`map.html` and their tests, and updated this README and `AGENTS.md` to match.
+The session did not expose an effort setting, so no effort level is claimed.

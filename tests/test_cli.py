@@ -122,6 +122,36 @@ def test_internet_once_takes_one_sample(tmp_path: Path, monkeypatch) -> None:
     assert "browser" in result.output
 
 
+def test_map_json_prints_one_snapshot(tmp_path: Path, monkeypatch) -> None:
+    payload = {
+        "sampled_at_ms": 1_700_000_000_000,
+        "interval_s": 2.0,
+        "retention_s": 30,
+        "dns_enabled": True,
+        "processes": [],
+        "targets": [],
+        "edges": [],
+        "totals": {
+            "rx_bps": 0.0,
+            "tx_bps": 0.0,
+            "recv_bytes": 0,
+            "sent_bytes": 0,
+            "connections": 0,
+        },
+        "error": None,
+        "stale": False,
+    }
+    monkeypatch.setattr(
+        "cuisle.samplers.map.MapMonitor.sample_once", lambda self: None
+    )
+    monkeypatch.setattr(
+        "cuisle.samplers.map.MapMonitor.snapshot", lambda self: payload
+    )
+    result = CliRunner().invoke(main, ["map", "--json"], env=env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["retention_s"] == 30
+
+
 def test_dashboard_opens_browser_by_default(
     tmp_path: Path, monkeypatch
 ) -> None:
